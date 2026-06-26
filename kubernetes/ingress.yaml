@@ -1,0 +1,62 @@
+# NGINX Ingress Configuration for YouTube Clone
+# Provides SSL/TLS termination and path-based routing
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: youtube-clone-ingress
+  annotations:
+    # NGINX Ingress Controller annotations
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Enable CORS
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    # AWS ALB annotations (alternative)
+    # alb.ingress.kubernetes.io/scheme: internet-facing
+    # alb.ingress.kubernetes.io/target-type: ip
+spec:
+  ingressClassName: nginx
+  # TLS Configuration - uncomment when you have a domain
+  # tls:
+  #   - hosts:
+  #       - youtube-clone.example.com
+  #     secretName: youtube-clone-tls
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: youtube-clone-service
+                port:
+                  number: 80
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: youtube-clone-service
+                port:
+                  number: 80
+---
+# ClusterIP Service (works with Ingress instead of LoadBalancer)
+apiVersion: v1
+kind: Service
+metadata:
+  name: youtube-clone-service-internal
+  labels:
+    app: youtube-clone
+spec:
+  type: ClusterIP
+  selector:
+    app: youtube-clone
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
