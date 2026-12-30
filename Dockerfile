@@ -1,44 +1,27 @@
-# Multi-stage build for optimized image size
-FROM node:18-alpine AS builder
-
-# Set working directory
+# Stage 1: install production dependencies
+FROM node:24-alpine AS deps
 WORKDIR /app
-
-# Copy package files
 COPY package*.json ./
+RUN npm ci --omit=dev
 
-# Install dependencies
-RUN npm install --omit=dev
-
-# Copy application files
-COPY . .
-
-# Production stage
-FROM node:18-alpine
-
-# Set working directory
+# Stage 2: runtime image
+FROM node:24-alpine
 WORKDIR /app
 
-# Copy dependencies from builder
-COPY --from=builder /app/node_modules ./node_modules
+# npm is not needed at runtime; removing it means fewer packages to patch
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+    && addgroup -g 1001 -S nodejs \
+    && adduser -S nodejs -u 1001 -G nodejs
 
-# Copy application files
-COPY . .
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json server.js ./
+COPY public ./public
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001 && \
-    chown -R nodejs:nodejs /app
-
-# Switch to non-root user
-USER nodejs
-
-# Expose port
+USER 1001
 EXPOSE 3000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD node -e "require('http').get('http://localhost:3000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+    CMD wget --quiet --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
 
-# Start application
 CMD ["node", "server.js"]

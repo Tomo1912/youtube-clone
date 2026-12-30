@@ -79,12 +79,12 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/videos', (req, res) => {
-  const { search } = req.query;
-  
+  const search = String(req.query.search || '').toLowerCase();
+
   if (search) {
     const filtered = mockVideos.filter(video => 
-      video.title.toLowerCase().includes(search.toLowerCase()) ||
-      video.channel.toLowerCase().includes(search.toLowerCase())
+      video.title.toLowerCase().includes(search) ||
+      video.channel.toLowerCase().includes(search)
     );
     return res.json(filtered);
   }
@@ -102,17 +102,25 @@ app.get('/api/videos/:id', (req, res) => {
   res.json(video);
 });
 
-// Serve React app for all other routes
+// Unknown API routes return JSON, not the HTML page
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Serve the frontend for all other routes
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Start server
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 YouTube Clone server running on port ${PORT}`);
-  console.log(`📺 API available at http://localhost:${PORT}/api`);
-  console.log(`🏥 Health check: http://localhost:${PORT}/api/health`);
-});
+// Start the server only when run directly, so tests can import the app
+if (require.main === module) {
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`YouTube Clone listening on port ${PORT}`);
+  });
+
+  // Kubernetes sends SIGTERM before it removes a pod: finish open requests, then exit
+  process.on('SIGTERM', () => server.close(() => process.exit(0)));
+}
 
 module.exports = app;
 
