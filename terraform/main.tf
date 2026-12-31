@@ -7,7 +7,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = "~> 6.0"
     }
   }
 }
@@ -53,4 +53,17 @@ module "eks" {
   max_capacity        = var.max_capacity
 
   depends_on = [module.vpc, module.iam]
+}
+
+# ============================================================================
+# ECR - Container image repository
+# ============================================================================
+resource "aws_ecr_repository" "app" {
+  name                 = var.ecr_repository_name
+  image_tag_mutability = "IMMUTABLE" # a commit SHA always points to the same image
+  force_delete         = true        # demo project: let `terraform destroy` remove images too
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
 }
