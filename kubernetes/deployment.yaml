@@ -16,10 +16,14 @@ spec:
         app: youtube-clone
         version: v1
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: youtube-clone
-        image: 410293310465.dkr.ecr.us-east-1.amazonaws.com/youtube-clone:latest
-        imagePullPolicy: Always
+        image: IMAGE_PLACEHOLDER # replaced with the commit-SHA image by CI and deploy-eks.sh
         ports:
         - containerPort: 3000
           name: http
@@ -29,6 +33,11 @@ spec:
           value: "production"
         - name: PORT
           value: "3000"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
             memory: "128Mi"
@@ -94,4 +103,3 @@ spec:
       target:
         type: Utilization
         averageUtilization: 80
-
