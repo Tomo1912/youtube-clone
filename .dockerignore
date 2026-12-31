@@ -15,3 +15,7 @@ screenshots
 docs
 *.cast
 
+test
+*.sh
+docker-compose.yml
+Dockerfile
