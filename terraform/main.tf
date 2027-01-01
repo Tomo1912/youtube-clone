@@ -2,7 +2,7 @@
 # This configuration uses modular architecture for better maintainability
 
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.7" # mocked providers in tests
 
   required_providers {
     aws = {
