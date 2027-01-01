@@ -1,0 +1,58 @@
+name: Deploy to AWS EKS
+
+# Started by hand, and only while the cluster from deploy-eks.sh is running.
+# It copies the image that the CI/CD pipeline published for this commit to ECR, and deploys it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency: deploy-eks
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: youtube-clone
+  EKS_CLUSTER: youtube-clone-cluster
+
+jobs:
+  deploy:
+    name: Push to ECR and deploy to EKS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+        id: ecr
+
+      - name: Copy the published image to ECR
+        env:
+          TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          # Tags are immutable, so the same commit must not be pushed twice
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "Image for $GITHUB_SHA is already in ECR"
+            exit 0
+          fi
+          source="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$source"
+          docker tag "$source" "$TARGET"
+          docker push "$TARGET"
+
+      - name: Deploy
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+          sed "s|IMAGE_PLACEHOLDER|$IMAGE|" kubernetes/deployment.yaml | kubectl apply -f -
+          kubectl rollout status deployment/youtube-clone --timeout=300s
+          kubectl get pods,svc,hpa
