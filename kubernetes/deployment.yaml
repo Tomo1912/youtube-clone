@@ -61,7 +61,28 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 5 # keep serving until the Service stops sending traffic here
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: youtube-clone
       restartPolicy: Always
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: youtube-clone-pdb
+spec:
+  minAvailable: 1 # a node upgrade must not stop all pods at once
+  selector:
+    matchLabels:
+      app: youtube-clone
 ---
 apiVersion: v1
 kind: Service
